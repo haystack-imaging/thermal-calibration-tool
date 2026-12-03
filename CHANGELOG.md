@@ -5,6 +5,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Every release attaches each installer a second time under a name without the version number, for
+  example `thermal-calibration-tool_x64-setup.exe`, so
+  `releases/latest/download/thermal-calibration-tool_x64-setup.exe` always gives the newest version.
+  The download buttons on haystackimaging.eu use these links, and the release workflow checks them.
+  `.github/workflows/stable-names.yml` adds the copies to an older release (done for v0.3.1).
+
 ### Changed
 - The README credits the collaboration with the PANGEOS COST Action (CA22136) and shows the PANGEOS and COST
   logos (not covered by the GPL).

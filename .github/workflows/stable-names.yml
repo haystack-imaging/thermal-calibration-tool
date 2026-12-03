@@ -1,0 +1,48 @@
+name: unversioned download names
+
+# Attaches the installers of an existing release a second time under names without the version number
+# (.github/scripts/stable_names.sh), with a new SHA256SUMS.txt, and checks the links haystackimaging.eu
+# uses (releases/latest/download/<name>). release-app.yml does this by itself for every new tag; run this
+# by hand for a release made before it did (v0.3.1), or to check the links after publishing a draft.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, for example v0.3.1"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  copies:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+      - name: Download the release's files and check them against its SHA256SUMS.txt
+        run: |
+          mkdir upload old
+          gh release download "$TAG" --dir old --pattern SHA256SUMS.txt
+          gh release download "$TAG" --dir upload --pattern '*.exe' --pattern '*.msi' --pattern '*.dmg' \
+            --pattern '*.AppImage' --pattern '*.deb' --pattern '*.rpm' --pattern 'demo-flight.zip'
+          (cd upload && sha256sum --check --ignore-missing ../old/SHA256SUMS.txt)
+      - name: Attach the unversioned copies and the new checksums
+        run: |
+          .github/scripts/stable_names.sh copy upload
+          (cd upload && sha256sum * > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          gh release upload "$TAG" --clobber upload/SHA256SUMS.txt \
+            upload/thermal-calibration-tool_x64-setup.exe upload/thermal-calibration-tool_x64_en-US.msi \
+            upload/thermal-calibration-tool_universal.dmg upload/thermal-calibration-tool_amd64.AppImage \
+            upload/thermal-calibration-tool_amd64.deb upload/thermal-calibration-tool.x86_64.rpm
+      - name: Check the website's download links (only when this is the newest published release)
+        run: |
+          latest="$(gh release view --json tagName --jq .tagName 2>/dev/null || true)"
+          if [ "$latest" = "$TAG" ]; then
+            .github/scripts/stable_names.sh check "https://github.com/$GH_REPO/releases/latest/download"
+          else
+            echo "$TAG is not the newest published release (that is ${latest:-none}), so the links were not checked."
+          fi

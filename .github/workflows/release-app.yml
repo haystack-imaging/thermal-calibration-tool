@@ -3,7 +3,9 @@ name: app installers
 # Makes the demo flight once, builds the desktop app's installers on Linux, Windows and macOS with that
 # flight inside, and starts each packaged app once (rust/app/tests/e2e/smoke.js: the app loads and opens
 # the demo flight). A version tag (v*) attaches the installers, demo-flight.zip and SHA256SUMS.txt to
-# that tag's release; a draft release is made if there is none yet. A push that changes this file, the
+# that tag's release; a draft release is made if there is none yet. Every installer is attached twice:
+# with the version in its name, and without it (.github/scripts/stable_names.sh), so that
+# releases/latest/download/<name> always gives the newest one. haystackimaging.eu links there. A push that changes this file, the
 # bundle settings, the smoke script or the demo generator builds them as a test, without a release; so
 # does a manual run.
 on:
@@ -150,6 +152,7 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
       - uses: actions/download-artifact@v8
         with:
           pattern: installers-*
@@ -171,7 +174,21 @@ jobs:
           find dist -type f | while read -r f; do
             cp "$f" "upload/$(basename "$f" | sed -e 's/Thermal Calibration Tool/thermal-calibration-tool/')"
           done
+          .github/scripts/stable_names.sh copy upload
           (cd upload && sha256sum * > SHA256SUMS.txt)
           ls -l upload
           gh release view "$TAG" > /dev/null 2>&1 || gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes "Installers for $TAG."
           gh release upload "$TAG" upload/* --clobber
+      - name: Check the website's download links (only when this is the newest published release)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          latest="$(gh release view --json tagName --jq .tagName 2>/dev/null || true)"
+          if [ "$latest" = "$TAG" ]; then
+            .github/scripts/stable_names.sh check "https://github.com/$GH_REPO/releases/latest/download"
+          else
+            echo "$TAG is not the newest published release (that is ${latest:-none}), so the links were not checked."
+            echo "Publish the release, then run the workflow 'unversioned download names' for $TAG to check them."
+          fi
